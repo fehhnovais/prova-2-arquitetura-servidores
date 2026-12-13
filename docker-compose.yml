@@ -1,0 +1,159 @@
+services:
+
+  # ─── Fronteira ────────────────────────────────────────────────────────────────
+
+  nginx-container:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - public-volume:/var/www/public:ro
+    networks: [edge-network]
+    depends_on: [nodeweb-container, nodewebsocket-container]
+
+  nodevitecompiler-container:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.vite
+    volumes:
+      - .:/app
+      - public-volume:/app/public
+      - /app/node_modules
+    networks: []
+
+  nodeweb-container:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    command: node _web.js
+    env_file: .env
+    volumes:
+      - storage-volume:/app/storage
+    networks: [edge-network, data-network]
+    depends_on: [postgres-container, redis-container, rabbitmq-container]
+
+  nodewebsocket-container:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    command: node _websocket.js --exchange=notifications
+    env_file: .env
+    networks: [edge-network, data-network]
+    depends_on: [rabbitmq-container]
+
+  nodemcp-container:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    command: node _mcp.js
+    env_file: .env
+    ports:
+      - "3002:3002"
+    networks: [edge-network, data-network]
+    depends_on: [postgres-container, elasticsearch-container]
+
+  grafana-container:
+    image: grafana/grafana:latest
+    ports:
+      - "3003:3000"
+    volumes:
+      - grafana-volume:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks: [edge-network, data-network]
+    depends_on: [prometheus-container]
+
+  # ─── Dados ────────────────────────────────────────────────────────────────────
+
+  postgres-container:
+    image: postgres:16
+    env_file: .env
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - postgres-volume:/var/lib/postgresql/data
+    networks: [data-network]
+
+  rabbitmq-container:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq-volume:/var/lib/rabbitmq
+    networks: [data-network]
+    # Painel de administração: justificativa no README
+    # ports:
+    #   - "15672:15672"
+
+  elasticsearch-container:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.4
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - elasticsearch-volume:/usr/share/elasticsearch/data
+    networks: [data-network]
+
+  redis-container:
+    image: redis:7-alpine
+    volumes:
+      - redis-volume:/data
+    networks: [data-network]
+
+  prometheus-container:
+    image: prom/prometheus:latest
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-volume:/prometheus
+    networks: [data-network]
+
+  # ─── Workers ──────────────────────────────────────────────────────────────────
+
+  nodeworkersavemessage-container:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    command: node _worker.js --queue=save-message
+    env_file: .env
+    networks: [data-network]
+    depends_on: [rabbitmq-container, postgres-container]
+
+  nodeworkersyncelastic-container:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    command: node _worker.js --queue=sync-elastic
+    env_file: .env
+    networks: [data-network]
+    depends_on: [rabbitmq-container, elasticsearch-container, postgres-container]
+
+  # ─── Command (efêmero) ────────────────────────────────────────────────────────
+
+  nodecommand-container:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+    env_file: .env
+    profiles: [command]
+    networks: [data-network]
+    depends_on: [postgres-container, rabbitmq-container, elasticsearch-container]
+
+networks:
+  edge-network:
+    driver: bridge
+  data-network:
+    driver: bridge
+
+volumes:
+  public-volume:
+  storage-volume:
+  postgres-volume:
+  rabbitmq-volume:
+  elasticsearch-volume:
+  redis-volume:
+  prometheus-volume:
+  grafana-volume:
