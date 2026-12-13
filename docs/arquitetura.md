@@ -9,7 +9,7 @@ graph TB
         Nginx["nginx-container\n:8080"]
         NodeWeb["nodeweb-container\n_web.js\nControllers"]
         NodeWS["nodewebsocket-container\n_websocket.js\nEvents"]
-        NodeMCP["nodemcp-container\n_mcp.js\nTools\n:3002"]
+        NodeMCP["nodemcp-container\n_mcp.js\nTools\n(stdio only)"]
         Grafana["grafana-container\n:3003"]
         Vite["nodevitecompiler-container\nvite build --watch"]
     end
@@ -81,7 +81,7 @@ Navegador
 | nginx | ✅ | ❌ | 8080 |
 | nodevitecompiler | ❌ | ❌ | — |
 | nodeweb, nodewebsocket | ✅ (ponte) | ✅ (ponte) | — |
-| nodemcp | ✅ | ✅ | 3002 |
+| nodemcp | ✅ | ✅ | — (stdio) |
 | nodeworker* | ❌ | ✅ | — |
 | nodecommand | ❌ | ✅ | — |
 | postgres, rabbitmq, elasticsearch, redis | ❌ | ✅ | — |

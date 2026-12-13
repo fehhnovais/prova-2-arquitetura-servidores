@@ -1,5 +1,5 @@
 import { CacheService } from '../../Services/CacheService.js'
-import { cacheHitsTotal, cacheMissesTotal } from './MetricsMiddleware.js'
+import { cacheHitsTotal, cacheMissesTotal } from '../../Services/MetricsService.js'
 
 export default function CacheMiddleware(ttl = 60) {
     return async (request, response, next) => {

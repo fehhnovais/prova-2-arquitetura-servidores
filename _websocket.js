@@ -43,9 +43,9 @@ ch.consume(dynamicQueue, (msg) => {
     const roomId = payload?.roomId
     if (roomId) {
         io.to(`room:${roomId}`).emit(event, payload)
-    } else {
-        io.emit(event, payload)
+        return
     }
+    io.emit(event, payload)
 }, { noAck: true })
 
 // Carrega Events

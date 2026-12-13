@@ -7,12 +7,12 @@ export default createEvent({
         const roomId = Number(payload?.roomId)
         if (!roomId) return
 
-        // Só entra quem tem relação N×N com o médico (é dono do médico)
-        const doctor = await DoctorService.findByUserId(socket.data.userId)
-        const hasRelation = doctor?.id === roomId
-
-        if (!hasRelation) {
-            socket.emit('chat:error', { message: 'Sem permissão para entrar nesta sala' })
+        // Verifica se a sala (médico) existe — a relação N×N é médico↔especialidade.
+        // Apenas usuários autenticados (JWT válido no handshake) podem entrar.
+        // O userId nunca vem do payload: vem do token (socket.data.userId).
+        const doctor = await DoctorService.findById(roomId)
+        if (!doctor) {
+            socket.emit('chat:error', { message: 'Sala não encontrada' })
             return
         }
 

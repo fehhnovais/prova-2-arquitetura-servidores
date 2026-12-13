@@ -19,6 +19,7 @@ import {
 } from './app/Http/Controllers/SpecialtiesController.js'
 import SearchDoctorsController from './app/Http/Controllers/SearchController.js'
 import MetricsController from './app/Http/Controllers/MetricsController.js'
+import { ListMessagesController } from './app/Http/Controllers/MessagesController.js'
 import {
     upload,
     UploadUserPictureController, GetUserPictureController,
@@ -72,5 +73,16 @@ app.delete('/specialties/:id', DeleteSpecialtyController)
 // Busca Elasticsearch
 app.get('/search/doctors', SearchDoctorsController)
 
+// Histórico de mensagens do chat
+app.get('/doctors/:doctorId/messages', ListMessagesController)
+
 const PORT = process.env.PORT || 3000
 app.listen(PORT, () => console.log(`[web] Escutando na porta ${PORT}`))
+
+// Middleware de erro global — captura exceções não tratadas nos controllers
+// eslint-disable-next-line no-unused-vars
+app.use((err, _request, response, _next) => {
+    console.error('[web] Erro não tratado:', err)
+    const status = err.status ?? err.statusCode ?? 500
+    response.status(status).json({ error: err.message ?? 'Erro interno do servidor' })
+})

@@ -4,12 +4,13 @@ import { io, Socket } from 'socket.io-client'
 import Header from '../components/Header.tsx'
 import { useAxios } from '../hooks/useAxios.ts'
 import { meApi } from '../api/meApi.ts'
+import clientApi from '../api/_clientApi.ts'
 import { requireAuth } from '../utils/auth.ts'
-import type { Doctor, ClientToServerEvents, ServerToClientEvents } from '../types/index.ts'
+import type { Doctor, Message, ClientToServerEvents, ServerToClientEvents } from '../types/index.ts'
 
 requireAuth()
 
-type ChatMessage = { userId: number; text: string; createdAt: string }
+type ChatMessage = { userId: number; text: string; createdAt: string; userName?: string }
 
 function ChatPage() {
   const { data: doctor, isLoading } = useAxios<Doctor>(meApi.getMyDoctor)
@@ -20,6 +21,20 @@ function ChatPage() {
   const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Carrega histórico de mensagens ao entrar na sala
+  useEffect(() => {
+    if (!doctor) return
+    clientApi.get<Message[]>(`/doctors/${doctor.id}/messages`).then(({ data }) => {
+      setMessages(data.map((m) => ({
+        userId: m.id_user,
+        text: m.text,
+        createdAt: m.createdAt,
+        userName: m.user?.name,
+      })))
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
+    }).catch(() => {/* histórico indisponível — ignora */})
+  }, [doctor?.id])
 
   useEffect(() => {
     if (!doctor) return
@@ -49,7 +64,7 @@ function ChatPage() {
     return () => {
       socket.disconnect()
     }
-  }, [doctor])
+  }, [doctor?.id])
 
   const handleSend = () => {
     if (!text.trim() || !doctor) return
@@ -76,7 +91,7 @@ function ChatPage() {
         <div style={{ height: '400px', overflowY: 'auto', border: '1px solid #ccc', borderRadius: '4px', padding: '12px', marginBottom: '12px' }}>
           {messages.map((msg, i) => (
             <div key={i} style={{ marginBottom: '8px' }}>
-              <strong>Usuário {msg.userId}:</strong> {msg.text}
+              <strong>{msg.userName ?? `Usuário ${msg.userId}`}:</strong> {msg.text}
               <span style={{ fontSize: '11px', color: '#888', marginLeft: '8px' }}>{new Date(msg.createdAt).toLocaleTimeString()}</span>
             </div>
           ))}

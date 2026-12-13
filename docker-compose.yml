@@ -10,7 +10,11 @@ services:
       - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - public-volume:/var/www/public:ro
     networks: [edge-network]
-    depends_on: [nodeweb-container, nodewebsocket-container]
+    depends_on:
+      nodeweb-container:
+        condition: service_healthy
+      nodewebsocket-container:
+        condition: service_started
 
   nodevitecompiler-container:
     build:
@@ -28,10 +32,25 @@ services:
       dockerfile: docker/Dockerfile.node
     command: node _web.js
     env_file: .env
+    environment:
+      PORT: 3000
     volumes:
       - storage-volume:/app/storage
     networks: [edge-network, data-network]
-    depends_on: [postgres-container, redis-container, rabbitmq-container]
+    depends_on:
+      postgres-container:
+        condition: service_healthy
+      redis-container:
+        condition: service_healthy
+      rabbitmq-container:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/metrics > /dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   nodewebsocket-container:
     build:
@@ -39,8 +58,13 @@ services:
       dockerfile: docker/Dockerfile.node
     command: node _websocket.js --exchange=notifications
     env_file: .env
+    environment:
+      WS_PORT: 3001
     networks: [edge-network, data-network]
-    depends_on: [rabbitmq-container]
+    depends_on:
+      rabbitmq-container:
+        condition: service_healthy
+    restart: on-failure
 
   nodemcp-container:
     build:
@@ -48,10 +72,14 @@ services:
       dockerfile: docker/Dockerfile.node
     command: node _mcp.js
     env_file: .env
-    ports:
-      - "3002:3002"
+    stdin_open: true
     networks: [edge-network, data-network]
-    depends_on: [postgres-container, elasticsearch-container]
+    depends_on:
+      postgres-container:
+        condition: service_healthy
+      elasticsearch-container:
+        condition: service_healthy
+    restart: on-failure
 
   grafana-container:
     image: grafana/grafana:latest
@@ -67,14 +95,20 @@ services:
 
   postgres-container:
     image: postgres:16
-    env_file: .env
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: clinica
+      POSTGRES_USER: clinica
+      POSTGRES_PASSWORD: clinica
     volumes:
       - postgres-volume:/var/lib/postgresql/data
     networks: [data-network]
+    restart: on-failure
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinica -d clinica"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   rabbitmq-container:
     image: rabbitmq:3-management
@@ -84,7 +118,14 @@ services:
     volumes:
       - rabbitmq-volume:/var/lib/rabbitmq
     networks: [data-network]
-    # Painel de administração: justificativa no README
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    # Painel de administração: justificativa no README — útil para observar filas
     # ports:
     #   - "15672:15672"
 
@@ -97,12 +138,26 @@ services:
     volumes:
       - elasticsearch-volume:/usr/share/elasticsearch/data
     networks: [data-network]
+    restart: on-failure
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health | grep -v '\"status\":\"red\"' || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
 
   redis-container:
     image: redis:7-alpine
     volumes:
       - redis-volume:/data
     networks: [data-network]
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
   prometheus-container:
     image: prom/prometheus:latest
@@ -110,6 +165,7 @@ services:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-volume:/prometheus
     networks: [data-network]
+    restart: on-failure
 
   # ─── Workers ──────────────────────────────────────────────────────────────────
 
@@ -120,7 +176,12 @@ services:
     command: node _worker.js --queue=save-message
     env_file: .env
     networks: [data-network]
-    depends_on: [rabbitmq-container, postgres-container]
+    depends_on:
+      rabbitmq-container:
+        condition: service_healthy
+      postgres-container:
+        condition: service_healthy
+    restart: on-failure
 
   nodeworkersyncelastic-container:
     build:
@@ -129,7 +190,14 @@ services:
     command: node _worker.js --queue=sync-elastic
     env_file: .env
     networks: [data-network]
-    depends_on: [rabbitmq-container, elasticsearch-container, postgres-container]
+    depends_on:
+      rabbitmq-container:
+        condition: service_healthy
+      elasticsearch-container:
+        condition: service_healthy
+      postgres-container:
+        condition: service_healthy
+    restart: on-failure
 
   # ─── Command (efêmero) ────────────────────────────────────────────────────────
 
@@ -138,9 +206,14 @@ services:
       context: .
       dockerfile: docker/Dockerfile.node
     env_file: .env
-    profiles: [command]
     networks: [data-network]
-    depends_on: [postgres-container, rabbitmq-container, elasticsearch-container]
+    depends_on:
+      postgres-container:
+        condition: service_healthy
+      rabbitmq-container:
+        condition: service_healthy
+      elasticsearch-container:
+        condition: service_healthy
 
 networks:
   edge-network:
