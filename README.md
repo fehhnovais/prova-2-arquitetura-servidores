@@ -4,7 +4,8 @@
 
 | Nome | RA | GitHub |
 |---|---|---|
-| Emilly | 4023575 | @emysant |
+| Emilly Santos | 4023575 | @leonidas-alt |
+| Fernanda Novais | 4025109 | @fehhnovais |
 
 ---
 
