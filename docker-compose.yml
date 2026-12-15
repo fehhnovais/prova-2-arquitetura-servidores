@@ -83,6 +83,9 @@ services:
 
   grafana-container:
     image: grafana/grafana:latest
+    env_file: .env
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
     ports:
       - "3003:3000"
     volumes:
@@ -95,16 +98,17 @@ services:
 
   postgres-container:
     image: postgres:16
+    env_file: .env
     environment:
-      POSTGRES_DB: clinica
-      POSTGRES_USER: clinica
-      POSTGRES_PASSWORD: clinica
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
     volumes:
       - postgres-volume:/var/lib/postgresql/data
     networks: [data-network]
     restart: on-failure
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U clinica -d clinica"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -112,9 +116,10 @@ services:
 
   rabbitmq-container:
     image: rabbitmq:3-management
+    env_file: .env
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
     volumes:
       - rabbitmq-volume:/var/lib/rabbitmq
     networks: [data-network]
