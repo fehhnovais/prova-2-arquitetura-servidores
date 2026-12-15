@@ -72,7 +72,10 @@ services:
       dockerfile: docker/Dockerfile.node
     command: node _mcp.js
     env_file: .env
-    stdin_open: true
+    environment:
+      MCP_PORT: 3002
+    ports:
+      - "3002:3002"
     networks: [edge-network, data-network]
     depends_on:
       postgres-container:
@@ -85,6 +88,8 @@ services:
     image: grafana/grafana:latest
     ports:
       - "3003:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
     volumes:
       - grafana-volume:/var/lib/grafana
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -96,15 +101,15 @@ services:
   postgres-container:
     image: postgres:16
     environment:
-      POSTGRES_DB: clinica
-      POSTGRES_USER: clinica
-      POSTGRES_PASSWORD: clinica
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
     volumes:
       - postgres-volume:/var/lib/postgresql/data
     networks: [data-network]
     restart: on-failure
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U clinica -d clinica"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -113,8 +118,8 @@ services:
   rabbitmq-container:
     image: rabbitmq:3-management
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
     volumes:
       - rabbitmq-volume:/var/lib/rabbitmq
     networks: [data-network]

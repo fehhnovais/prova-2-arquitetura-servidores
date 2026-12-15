@@ -5,14 +5,15 @@
 ```mermaid
 graph TB
     subgraph edge-network["edge-network (fronteira)"]
-        Browser["🌐 Navegador"]
         Nginx["nginx-container\n:8080"]
         NodeWeb["nodeweb-container\n_web.js\nControllers"]
         NodeWS["nodewebsocket-container\n_websocket.js\nEvents"]
-        NodeMCP["nodemcp-container\n_mcp.js\nTools\n(stdio only)"]
+        NodeMCP["nodemcp-container\n_mcp.js\nTools\n:3002"]
         Grafana["grafana-container\n:3003"]
-        Vite["nodevitecompiler-container\nvite build --watch"]
     end
+
+    Browser["Navegador / IA (host)"]
+    Vite["nodevitecompiler-container\nvite build --watch\n(sem rede)"]
 
     subgraph data-network["data-network (dados)"]
         Postgres["postgres-container"]
@@ -22,6 +23,7 @@ graph TB
         Prometheus["prometheus-container"]
         WorkerSave["nodeworkersavemessage-container\n_worker.js --queue=save-message\nSaveMessageJob"]
         WorkerElastic["nodeworkersyncelastic-container\n_worker.js --queue=sync-elastic\nSyncElasticJob"]
+        Command["nodecommand-container\n_command.js\nCommands (efêmero)"]
     end
 
     subgraph volumes["volumes"]
@@ -38,7 +40,11 @@ graph TB
     NodeWeb --> Redis
     NodeWeb -->|"dispatch job"| Rabbit
     NodeWS --> Rabbit
-    NodeWS --> Postgres
+    NodeWS -->|"chat:join confere N×N"| Postgres
+    Browser -->|"MCP HTTP :3002"| NodeMCP
+    Browser -->|":3003"| Grafana
+    Command --> Postgres
+    Command -->|"reindex despacha jobs"| Rabbit
     NodeMCP --> Elastic
     NodeMCP --> Postgres
 
@@ -81,7 +87,7 @@ Navegador
 | nginx | ✅ | ❌ | 8080 |
 | nodevitecompiler | ❌ | ❌ | — |
 | nodeweb, nodewebsocket | ✅ (ponte) | ✅ (ponte) | — |
-| nodemcp | ✅ | ✅ | — (stdio) |
+| nodemcp | ✅ | ✅ | 3002 (harness MCP) |
 | nodeworker* | ❌ | ✅ | — |
 | nodecommand | ❌ | ✅ | — |
 | postgres, rabbitmq, elasticsearch, redis | ❌ | ✅ | — |

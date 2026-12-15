@@ -1,28 +1,22 @@
 import { createEvent } from '../../../utils/createEvent.js'
 import { DoctorService } from '../../Services/DoctorService.js'
 
+// o userId vem do token (socket.data.userId); a relação com a sala é conferida pelo Service
 export default createEvent({
     name: 'chat:join',
     handle: async (payload, { socket, notify }) => {
         const roomId = Number(payload?.roomId)
         if (!roomId) return
-
-        // Verifica se a sala (médico) existe — a relação N×N é médico↔especialidade.
-        // Apenas usuários autenticados (JWT válido no handshake) podem entrar.
-        // O userId nunca vem do payload: vem do token (socket.data.userId).
-        const doctor = await DoctorService.findById(roomId)
-        if (!doctor) {
-            socket.emit('chat:error', { message: 'Sala não encontrada' })
+        const isAllowed = await DoctorService.canJoinRoom(socket.data.userId, roomId)
+        if (!isAllowed) {
+            socket.emit('chat:error', { message: 'Sem permissão para entrar nesta sala' })
             return
         }
-
-        socket.join(`room:${roomId}`)
+        const room = `room:${roomId}`
+        socket.join(room)
         socket.data.roomId = roomId
-
-        await notify('chat:join', {
-            roomId,
-            userId: socket.data.userId,
-            online: true,
-        })
+        const sockets = await socket.nsp.in(room).fetchSockets()
+        const onlineUserIds = [...new Set(sockets.map(s => s.data.userId))]
+        await notify('chat:join', { roomId, userId: socket.data.userId, onlineUserIds })
     },
 })
