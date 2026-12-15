@@ -1,5 +1,6 @@
 import Specialty from '../Models/Specialty.js'
 import { CacheService } from './CacheService.js'
+import { cacheHitsTotal, cacheMissesTotal } from './MetricsService.js'
 
 const CACHE_KEY = 'specialties:list'
 
@@ -7,7 +8,11 @@ export const SpecialtyService = {
     async list(page = 1, limit = 10) {
         const key = `${CACHE_KEY}:${page}:${limit}`
         const cached = await CacheService.get(key)
-        if (cached) return { ...cached, _cache: 'HIT' }
+        if (cached) {
+            cacheHitsTotal.inc()
+            return { ...cached, _cache: 'HIT' }
+        }
+        cacheMissesTotal.inc()
 
         const offset = (page - 1) * limit
         const { count, rows } = await Specialty.findAndCountAll({ limit, offset, order: [['name', 'ASC']] })

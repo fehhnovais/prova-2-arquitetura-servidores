@@ -2,6 +2,7 @@ import Doctor from '../Models/Doctor.js'
 import Specialty from '../Models/Specialty.js'
 import DoctorSpecialty from '../Models/DoctorSpecialty.js'
 import { CacheService } from './CacheService.js'
+import { cacheHitsTotal, cacheMissesTotal } from './MetricsService.js'
 
 const CACHE_KEY = 'doctors:list'
 
@@ -9,7 +10,11 @@ export const DoctorService = {
     async list(page = 1, limit = 10) {
         const key = `${CACHE_KEY}:${page}:${limit}`
         const cached = await CacheService.get(key)
-        if (cached) return { ...cached, _cache: 'HIT' }
+        if (cached) {
+            cacheHitsTotal.inc()
+            return { ...cached, _cache: 'HIT' }
+        }
+        cacheMissesTotal.inc()
 
         const offset = (page - 1) * limit
         const { count, rows } = await Doctor.findAndCountAll({
@@ -30,6 +35,16 @@ export const DoctorService = {
         })
     },
 
+    async canJoinRoom(userId, doctorId) {
+        const room = await Doctor.findByPk(doctorId, {
+            include: [{ model: Specialty, as: 'specialties', through: { attributes: [] } }],
+        })
+        if (!room) return false
+        if (room.id_user === userId) return true
+        const mine = await DoctorService.findByUserId(userId)
+        const roomIds = room.specialties.map(s => s.id)
+        return (mine?.specialties ?? []).some(s => roomIds.includes(s.id))
+    },
     async findByUserId(userId) {
         return Doctor.findOne({
             where: { id_user: userId },
