@@ -18,6 +18,8 @@ function ChatPage() {
   const [text, setText] = useState('')
   const [typingUsers, setTypingUsers] = useState<number[]>([])
   const [connected, setConnected] = useState(false)
+  const [onlineUserIds, setOnlineUserIds] = useState<number[]>([])
+  const [chatError, setChatError] = useState('')
   const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -45,6 +47,14 @@ function ChatPage() {
     socket.on('connect', () => {
       setConnected(true)
       socket.emit('chat:join', { roomId: doctor.id })
+    })
+
+    socket.on('chat:join', (payload) => {
+      setOnlineUserIds(payload.onlineUserIds)
+    })
+
+    socket.on('chat:error', (payload) => {
+      setChatError(payload.message)
     })
 
     socket.on('chat:message', (payload) => {
@@ -87,6 +97,8 @@ function ChatPage() {
       <main style={{ maxWidth: '700px', margin: '24px auto', padding: '0 24px' }}>
         <h2>Chat da Sala: {doctor.name}</h2>
         <p style={{ color: connected ? 'green' : 'red' }}>{connected ? 'Conectado' : 'Desconectado'}</p>
+        {chatError && <p style={{ color: 'red' }}>{chatError}</p>}
+        <p>Online: {onlineUserIds.map((id) => `Usuário ${id}`).join(', ') || 'ninguém'}</p>
 
         <div style={{ height: '400px', overflowY: 'auto', border: '1px solid #ccc', borderRadius: '4px', padding: '12px', marginBottom: '12px' }}>
           {messages.map((msg, i) => (

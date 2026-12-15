@@ -50,8 +50,10 @@ docker compose run --rm nodecommand-container node _command.js reindex
 | Serviço | URL |
 |---|---|
 | Frontend | http://localhost:8080/login.html |
-| Grafana | http://localhost:3003 (admin/admin) |
-| MCP | stdio via `docker compose exec nodemcp-container node _mcp.js` |
+| Grafana | http://localhost:3003 (usuário `admin`, senha `GRAFANA_ADMIN_PASSWORD` do `.env`) |
+| MCP (Streamable HTTP) | http://localhost:3002/mcp |
+
+Portas publicadas: 8080 (Nginx), 3002 (MCP, o harness de IA precisa alcançar), 3003 (Grafana). Nenhuma outra porta é publicada; o painel do RabbitMQ fica fechado.
 
 **Usuário de teste:** `admin@clinica.com` / `senha123`
 
@@ -101,12 +103,17 @@ docker compose logs -f nodeworkersyncelastic-container
 
 ```bash
 # Listar tools
-echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker compose exec -T nodemcp-container node _mcp.js
+curl -s http://localhost:3002/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
-# Buscar médico
-echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"buscar_medico","arguments":{"q":"cardiologia"}}}' \
-  | docker compose exec -T nodemcp-container node _mcp.js
+# Chamar uma tool
+curl -s http://localhost:3002/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"buscar_medico","arguments":{"q":"cardiologia"}}}'
 ```
+
+Para usar num harness (Kiro, Claude, Cursor), registre o servidor MCP por URL: `http://localhost:3002/mcp`.
 
 ---
 

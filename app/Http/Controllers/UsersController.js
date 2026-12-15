@@ -1,5 +1,4 @@
 import { UserService } from '../../Services/UserService.js'
-import { QueueService } from '../../Services/QueueService.js'
 
 export async function CreateUserController(request, response) {
     const { name, email, password } = request.body
@@ -7,7 +6,6 @@ export async function CreateUserController(request, response) {
         return response.status(400).json({ error: 'name, email e password são obrigatórios' })
     }
     const user = await UserService.create({ name, email, password })
-    await QueueService.dispatch('sync-elastic', { action: 'index', entity: 'user', id: user.id })
     return response.status(201).json(user)
 }
 

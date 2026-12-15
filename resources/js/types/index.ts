@@ -51,7 +51,7 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
-  'chat:join': (payload: { roomId: number; userId: number; online: boolean }) => void
+  'chat:join': (payload: { roomId: number; userId: number; onlineUserIds: number[] }) => void
   'chat:message': (payload: { roomId: number; userId: number; text: string; createdAt: string }) => void
   'chat:typing': (payload: { roomId: number; userId: number }) => void
   'chat:error': (payload: { message: string }) => void
