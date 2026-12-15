@@ -11,7 +11,7 @@
       "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
       "targets": [
         {
-          "expr": "rate(http_requests_total[1m])",
+          "expr": "sum by (method, route) (rate(http_requests_total[1m]))",
           "legendFormat": "{{method}} {{route}}"
         }
       ]
@@ -23,7 +23,7 @@
       "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
       "targets": [
         {
-          "expr": "rate(http_requests_total{status=~\"4..|5..\"}[1m])",
+          "expr": "sum by (status, route) (rate(http_requests_total{status=~\"4..|5..\"}[1m]))",
           "legendFormat": "{{status}} {{route}}"
         }
       ]
@@ -34,6 +34,10 @@
       "type": "timeseries",
       "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
       "targets": [
+        {
+          "expr": "sum(rate(cache_hits_total[5m])) / clamp_min(sum(rate(cache_hits_total[5m])) + sum(rate(cache_misses_total[5m])), 1e-9)",
+          "legendFormat": "Taxa de acerto (0 a 1)"
+        },
         {
           "expr": "rate(cache_hits_total[1m])",
           "legendFormat": "Cache HIT/s"

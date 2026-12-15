@@ -13,6 +13,7 @@ export async function ListUsersController(request, response) {
     const page = Number(request.query.page) || 1
     const limit = Number(request.query.limit) || 10
     const result = await UserService.list(page, limit)
-    response.setHeader('X-Cache', 'MISS')
-    return response.json(result)
+    response.setHeader('X-Cache', result._cache ?? 'MISS')
+    const { _cache: _, ...body } = result
+    return response.json(body)
 }
