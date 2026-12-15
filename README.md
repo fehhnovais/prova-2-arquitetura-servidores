@@ -1,192 +1,66 @@
-# Clínica — Prova 2 Arquitetura de Servidores
+# Prova 2 · Arquitetura de Servidores · UNIFAAT 2026.2
 
-## Integrantes
+## Grupo
 
-| Nome | RA | GitHub |
-|---|---|---|
-| Emilly Santos | 4023575 | @leonidas-alt |
-| Fernanda Novais | 4025109 | @fehhnovais |
+| Integrante | Nome | RA | GitHub | O que fez |
+| --- | --- | --- | --- | --- |
+| 1 | Emilly Santos | 4023575 | https://github.com/leonidas-alt | Estrutura do projeto (entrypoints, fábricas e loaders), API, Models e migrations, WebSocket e workers, views React, Docker Compose |
+| 2 | Fernanda Novais | 4025109 | https://github.com/fehhnovais | Revisão contra o enunciado: `chat:join` conferindo a relação N×N, cache-aside e métricas de cache em usuários/médicos/especialidades, `/metrics` fechado ao navegador, segredos no `.env`, MCP por HTTP, painel do Grafana, `tsc --noEmit` sem erros, diagramas e README |
 
-### Quem fez o quê
+## Tema
 
-- **Emilly Santos:** estrutura do projeto (entrypoints, fábricas e loaders), API, Models e migrations, websocket e workers, views React, Docker Compose.
-- **Fernanda Novais:** revisão contra o enunciado e correções: `chat:join` conferindo a relação, cache-aside e métricas de cache em usuários, médicos e especialidades, `/metrics` fechado ao navegador, segredos no `.env`, MCP por HTTP, painel do Grafana, `tsc --noEmit` sem erros, diagramas e README.
+Sistema de clínica médica. Entidades: **Usuário**, **Médico**, **Especialidade**. Relação N×N: Médico ↔ Especialidade. Imagem: campo `picture` das entidades `users` e `doctors`.
 
----
+## Como rodar (do zero)
 
-## Domínio
-
-Sistema de clínica médica. Entidades: **Usuário**, **Médico** (1×N com Usuário), **Especialidade**, com relação N×N médico↔especialidade e chat em tempo real por sala de médico.
-
----
-
-## Como subir
-
-### 1. Configurar variáveis
-
-```bash
+```sh
+git clone https://github.com/fehhnovais/prova-2-arquitetura-servidores.git
+cd prova-2-arquitetura-servidores
 cp .env.example .env
-# Edite o .env se necessário (JWT_SECRET em especial)
-```
-
-### 2. Subir tudo
-
-```bash
 docker compose up -d --build
-```
-
-O Vite compila automaticamente o frontend dentro do container e escreve no `public-volume`. O Nginx serve esse volume. Não é necessário nenhum `npm run build` local.
-
-### 3. Migrations, seed e reindexação
-
-```bash
-# Criar tabelas
 docker compose run --rm nodecommand-container node _command.js migrate
-
-# Popular dados de teste (cria admin@clinica.com / senha123)
 docker compose run --rm nodecommand-container node _command.js seed
-
-# Indexar médicos no Elasticsearch (workers precisam estar rodando)
 docker compose run --rm nodecommand-container node _command.js reindex
 ```
 
-### 4. Acesso
+Variáveis do `.env` que **precisam ser preenchidas**: nenhuma — os valores padrão do `.env.example` já sobem tudo. Troque `JWT_SECRET` se quiser maior segurança.
 
-| Serviço | URL |
-|---|---|
-| Frontend | http://localhost:8080/login.html |
-| Grafana | http://localhost:3003 (usuário `admin`, senha `GRAFANA_ADMIN_PASSWORD` do `.env`) |
-| MCP (Streamable HTTP) | http://localhost:3002/mcp |
+## Endereços
 
-Portas publicadas: 8080 (Nginx), 3002 (MCP, o harness de IA precisa alcançar), 3003 (Grafana). Nenhuma outra porta é publicada; o painel do RabbitMQ fica fechado.
+| O que | URL |
+| --- | --- |
+| Aplicação (Nginx) | http://localhost:8080 |
+| Grafana | http://localhost:3003 (usuário `admin`, senha definida em `GRAFANA_ADMIN_PASSWORD` do `.env`) |
+| Painel do RabbitMQ | não publicado (porta 15672 comentada no compose por segurança) |
+| Servidor MCP | http://localhost:3002/mcp |
 
-**Usuário de teste:** `admin@clinica.com` / `senha123`
+## Usuário de teste
 
----
+E-mail: `admin@clinica.com` · Senha: `senha123`
 
-## Verificações de segurança de rede
+## Como provar cada servidor
 
-### Postgres sem porta publicada no host
+| Item | Comando ou clique | Resultado esperado |
+| --- | --- | --- |
+| Redes (fronteira e dados) | `docker network inspect prova-2-arquitetura-servidores_edge-network` e `docker network inspect prova-2-arquitetura-servidores_data-network` | lista de containers de cada rede |
+| Banco escondido | `nc -zv localhost 5432` | recusa |
+| Elasticsearch escondido | `nc -zv localhost 9200` | recusa |
+| Redis escondido | `nc -zv localhost 6379` | recusa |
+| Nginx isolado do banco | `docker compose exec nginx-container nc -zv postgres-container 5432` | falha (nginx não está na data-network) |
+| nodeweb alcança o banco | `docker compose exec nodeweb-container nc -zv postgres-container 5432` | conecta |
+| Volume de estáticos | `docker compose down -v && docker compose up -d --build` | o site volta sozinho em ~30s |
+| Fila e worker | `docker compose logs nodeworkersavemessage-container` e `docker compose logs nodeworkersyncelastic-container` | jobs sendo processados |
+| WebSocket | abrir http://localhost:8080/chat.html em duas abas logadas na mesma sala | mensagens e "digitando…" aparecem nas duas abas |
+| Elasticsearch | busca na tela ou `curl` com cookie na rota de busca | resultados retornados |
+| Cache Redis | `curl -si -b "auth_token=<jwt>" http://localhost:8080/api/doctors` duas vezes | `X-Cache: MISS` na primeira, `X-Cache: HIT` na segunda |
+| MCP | `curl -s http://localhost:3002/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` | as 3 tools: `buscar_medico`, `listar_especialidades`, `ultimas_mensagens_da_sala` |
+| Observabilidade | abrir http://localhost:3003 e acessar o painel | gráficos com tráfego (cache hits/misses, RPS por rota) |
 
-```bash
-nc -zv localhost 5432   # deve recusar
-nc -zv localhost 9200   # Elasticsearch — deve recusar
-nc -zv localhost 6379   # Redis — deve recusar
-```
+## Diagramas
 
-### Nginx não alcança o Postgres (não está na data-network)
+- Modelo de dados: [docs/modelo.md](docs/modelo.md)
+- Arquitetura: [docs/arquitetura.md](docs/arquitetura.md)
 
-```bash
-docker compose exec nginx-container nc -zv postgres-container 5432   # falha
-```
+## O que não ficou pronto
 
-### nodeweb alcança o Postgres (é ponte)
-
-```bash
-docker compose exec nodeweb-container nc -zv postgres-container 5432  # conecta
-```
-
-### Inspecionar redes
-
-```bash
-docker network inspect prova-2-arquitetura-servidores_edge-network
-docker network inspect prova-2-arquitetura-servidores_data-network
-```
-
----
-
-## Logs dos workers
-
-```bash
-docker compose logs -f nodeworkersavemessage-container
-docker compose logs -f nodeworkersyncelastic-container
-```
-
-## Cache (X-Cache) e métricas
-
-```bash
-# primeira chamada MISS, segunda HIT (cookie obtido no login)
-curl -si -b "auth_token=<jwt>" http://localhost:8080/api/doctors | grep -i x-cache
-curl -si -b "auth_token=<jwt>" http://localhost:8080/api/doctors | grep -i x-cache
-
-# /metrics não é alcançável pelo navegador (404 no Nginx)
-curl -si http://localhost:8080/api/metrics | head -1
-
-# só o Prometheus, pela data-network
-docker compose exec nodeweb-container wget -qO- http://localhost:3000/metrics | grep -E "cache_(hits|misses)_total|jobs_dispatched_total"
-```
-
-## Chat (sala de um médico)
-
-A sala é um médico. Entra na sala o dono do médico ou o usuário cujo médico tem ao menos uma especialidade em comum com a sala (relação N×N médico ↔ especialidade), conferido por `DoctorService.canJoinRoom`. Para testar, abra http://localhost:8080/chat.html em duas abas (ou duas janelas anônimas com usuários diferentes).
-
-## Provas (saídas coladas)
-
-> Preencher com a saída real de cada comando, com o projeto rodando.
-
-- `docker network inspect` das duas redes:
-- `nc -zv localhost 5432 / 9200 / 6379` recusando:
-- `nc` de dentro do Nginx (falha) e do nodeweb (conecta):
-- Logs dos dois workers rodando Jobs:
-- Duas abas conversando no chat (print):
-- MCP `tools/list` e `tools/call`:
-- Pergunta à IA que escolheu a Tool certa:
-- Painel do Grafana com tráfego (print):
-
----
-
-## MCP
-
-```bash
-# Listar tools
-curl -s http://localhost:3002/mcp \
-  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-
-# Chamar uma tool
-curl -s http://localhost:3002/mcp \
-  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"buscar_medico","arguments":{"q":"cardiologia"}}}'
-```
-
-Para usar num harness (Kiro, Claude, Cursor), registre o servidor MCP por URL: `http://localhost:3002/mcp`.
-
----
-
-## Estrutura
-
-```
-├── _web.js              # Entrypoint HTTP (Controllers)
-├── _websocket.js        # Entrypoint WebSocket (Events)
-├── _worker.js           # Entrypoint Worker (Jobs)
-├── _command.js          # Entrypoint Command
-├── _mcp.js              # Entrypoint MCP (Tools)
-├── app/
-│   ├── Http/Controllers/
-│   ├── Http/Middlewares/
-│   ├── Events/Chat/      # 3 Events
-│   ├── Jobs/             # SaveMessageJob, SyncElasticJob
-│   ├── Commands/         # migrate, seed, reindex
-│   ├── Tools/            # buscar_medico, listar_especialidades, ultimas_mensagens_da_sala
-│   ├── Services/
-│   └── Models/
-├── utils/               # createEvent, createJob, createTool, createCommand, loaders
-├── resources/           # Fonte TypeScript/React (compilado pelo Vite)
-├── docker/              # Dockerfiles, nginx, prometheus, grafana
-├── docs/                # modelo.md, arquitetura.md
-└── docker-compose.yml
-```
-
----
-
-## Prova do volume estático
-
-```bash
-# Derruba tudo e apaga volumes
-docker compose down -v
-
-# Sobe novamente — o Vite recompila e o site aparece sozinho
-docker compose up -d --build
-```
-
-Aguarde ~30s para o Vite terminar o build e acesse http://localhost:8080/login.html.
+Nada.
